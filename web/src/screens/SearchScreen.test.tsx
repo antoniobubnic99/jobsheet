@@ -150,6 +150,26 @@ describe('the search screen', () => {
     expect(screen.getByText('2 sources chosen')).toBeInTheDocument();
   });
 
+  it('keeps an already-ticked source in step with the profile as it changes', async () => {
+    // Ticking Narodne novine used to fill its search words only once, at that
+    // moment -- editing keywords or freshness afterward left it quietly out
+    // of date, which looked exactly like having to retype the same words by
+    // hand into that source's own form.
+    mount();
+    await screen.findByText('Narodne novine');
+
+    await userEvent.click(cardCheckbox('Narodne novine'));
+    // Nothing to derive yet: the profile has no keywords.
+    expect(screen.getByLabelText(/NN search words/)).toHaveValue('');
+
+    await userEvent.click(screen.getByRole('button', { name: '+ Add a category' }));
+    await userEvent.type(screen.getByLabelText('Words that mean it 1'), 'geodetski{Enter}');
+    expect(screen.getByLabelText(/NN search words/)).toHaveValue('geodetski');
+
+    fireEvent.change(screen.getByLabelText(/Ignore ads older than/), { target: { value: '14' } });
+    expect(screen.getByLabelText('NN days back')).toHaveValue(14);
+  });
+
   it('leaves an already-ticked source alone rather than overwriting a manual edit', async () => {
     mount();
     await screen.findByText('Narodne novine');

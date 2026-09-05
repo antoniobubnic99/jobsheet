@@ -22,12 +22,12 @@
  *   source, because a search with nowhere to look is not a search.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '@/lib/api';
 import type { SearchProfile, SearchSetup, SourceManifest } from '@/lib/types';
-import { deriveSourceParams } from '@/lib/sourceDefaults';
+import { deriveSourceParams, syncDerivedParams } from '@/lib/sourceDefaults';
 import {
   ChipInput,
   Empty,
@@ -378,6 +378,23 @@ export function StepSources({
 }) {
   const { t } = useTranslation();
   const chosen = Object.fromEntries(setup.sources.map((one) => [one.source_id, one.params]));
+
+  // Ticking a source fills its profile-derived fields once, at that moment.
+  // Stepping back to change keywords or freshness and then returning here
+  // must not leave an already-ticked source quietly out of date -- see
+  // `syncDerivedParams`.
+  useEffect(() => {
+    const next = setup.sources.map((one) => {
+      const manifest = sources.find((source) => source.id === one.source_id);
+      if (!manifest) return one;
+      const synced = syncDerivedParams(manifest, setup.profile, countyFeeds, one.params);
+      return synced === one.params ? one : { ...one, params: synced };
+    });
+    if (next.some((one, index) => one !== setup.sources[index])) {
+      onChange({ sources: next });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setup.profile, countyFeeds, sources]);
 
   const toggle = (id: string, defaults: Record<string, unknown>) =>
     onChange({

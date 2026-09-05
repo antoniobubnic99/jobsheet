@@ -6,6 +6,7 @@ import {
   deriveSourceParams,
   normalizeAtsSlug,
   sourceIsReady,
+  syncDerivedParams,
 } from '@/lib/sourceDefaults';
 import { EMPTY_PROFILE, type ParamSpec, type SearchProfile, type SourceManifest } from '@/lib/types';
 
@@ -231,5 +232,50 @@ describe('normalizeAtsSlug', () => {
     expect(normalizeAtsSlug('rss', 'url', 'https://example.test/feed')).toBe(
       'https://example.test/feed',
     );
+  });
+});
+
+describe('syncDerivedParams', () => {
+  const profile: SearchProfile = {
+    ...EMPTY_PROFILE,
+    keyword_groups: [{ name: 'Geodezija', terms: ['geodetski'] }],
+    max_age_days: 14,
+  };
+
+  const nn = source({
+    id: 'narodne_novine',
+    params: [
+      spec({ name: 'terms', required: true, default: null }),
+      spec({ name: 'days', kind: 'number', default: 30 }),
+      spec({ name: 'max_pages', kind: 'number', default: 30 }),
+    ],
+  });
+
+  it('brings a stale field up to date with the profile', () => {
+    const current = { terms: 'stara rijec', days: 30, max_pages: 30 };
+    expect(syncDerivedParams(nn, profile, [], current)).toEqual({
+      terms: 'geodetski',
+      days: 14,
+      max_pages: 30,
+    });
+  });
+
+  it('returns the same object, by reference, when nothing is stale', () => {
+    const current = { terms: 'geodetski', days: 14, max_pages: 30 };
+    expect(syncDerivedParams(nn, profile, [], current)).toBe(current);
+  });
+
+  it('leaves a field with nothing in common with the profile untouched', () => {
+    const current = { terms: 'geodetski', days: 14, max_pages: 5 };
+    expect(syncDerivedParams(nn, profile, [], current)).toBe(current);
+  });
+
+  it('leaves a source with nothing derivable from the profile untouched', () => {
+    const greenhouse = source({
+      id: 'greenhouse',
+      params: [spec({ name: 'board', required: true, default: null })],
+    });
+    const current = { board: 'gitlab' };
+    expect(syncDerivedParams(greenhouse, profile, [], current)).toBe(current);
   });
 });

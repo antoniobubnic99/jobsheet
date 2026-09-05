@@ -43,6 +43,46 @@ export function deriveCountyFeeds(
 }
 
 /**
+ * The handful of a source's fields with an obvious match in the profile --
+ * HZZ's counties, Narodne novine's terms and freshness window, Selekcija's
+ * freshness window. Empty for a source with nothing in common with the
+ * profile: an ATS board slug, a source with no params at all.
+ *
+ * Kept apart from {@link deriveSourceParams} so the two things that need it
+ * can each get what they need: filling in a source the moment it is ticked
+ * needs the manifest's defaults too, but keeping an already-ticked source in
+ * step with a profile edit must touch *only* these fields and leave anything
+ * else the person typed into that source's own form exactly as it was.
+ */
+function deriveProfileOverrides(
+  source: SourceManifest,
+  profile: SearchProfile,
+  countyFeeds: number[],
+): Record<string, unknown> {
+  switch (source.id) {
+    case 'hzz':
+      // They already said where they want to work; asking again would be rude.
+      return countyFeeds.length ? { counties: countyFeeds.map(String) } : {};
+
+    case 'narodne_novine': {
+      const terms = [...new Set(profile.keyword_groups.flatMap((group) => group.terms))];
+      return {
+        // Left unset, not `''`, when the profile has none: the field stays
+        // required and the form still asks for it, exactly as it does today.
+        ...(terms.length ? { terms: terms.join(', ') } : {}),
+        days: profile.max_age_days,
+      };
+    }
+
+    case 'selekcija':
+      return { days: profile.max_age_days };
+
+    default:
+      return {};
+  }
+}
+
+/**
  * The parameters a source starts with when it is ticked.
  *
  * Starts from the manifest's own defaults, then overlays whatever the
@@ -56,36 +96,38 @@ export function deriveSourceParams(
   profile: SearchProfile,
   countyFeeds: number[],
 ): Record<string, unknown> {
-  const params = Object.fromEntries(
+  const defaults = Object.fromEntries(
     source.params
       .filter((spec) => spec.default != null)
       .map((spec) => [spec.name, spec.default]),
   );
+  return { ...defaults, ...deriveProfileOverrides(source, profile, countyFeeds) };
+}
 
-  switch (source.id) {
-    case 'hzz':
-      // They already said where they want to work; asking again would be rude.
-      if (countyFeeds.length) params.counties = countyFeeds.map(String);
-      break;
-
-    case 'narodne_novine': {
-      const terms = [...new Set(profile.keyword_groups.flatMap((group) => group.terms))];
-      // Left unset, not `''`, when the profile has none: the field stays
-      // required and the form still asks for it, exactly as it does today.
-      if (terms.length) params.terms = terms.join(', ');
-      params.days = profile.max_age_days;
-      break;
-    }
-
-    case 'selekcija':
-      params.days = profile.max_age_days;
-      break;
-
-    default:
-      break;
-  }
-
-  return params;
+/**
+ * Bring an already-ticked source's profile-derived fields up to date with a
+ * profile that has since changed -- e.g. Narodne novine's search terms after
+ * the "Koje riječi znače taj posao" step is edited.
+ *
+ * Ticking a source only fills its profile-derived fields once, at that
+ * moment; nothing was re-running `deriveSourceParams` afterward, so editing
+ * the profile later left an already-ticked source quietly out of date and
+ * made it look like the person had to retype the same words into its form by
+ * hand. This re-derives only the overrides above and merges them into
+ * whatever is already there, so a field with nothing in common with the
+ * profile -- an ATS slug, anything the person typed in by hand -- is left
+ * alone. Returns the same object (by reference) when nothing actually
+ * changed, so a caller can skip a state update.
+ */
+export function syncDerivedParams(
+  source: SourceManifest,
+  profile: SearchProfile,
+  countyFeeds: number[],
+  current: Record<string, unknown>,
+): Record<string, unknown> {
+  const overrides = deriveProfileOverrides(source, profile, countyFeeds);
+  const stale = Object.entries(overrides).some(([key, value]) => current[key] !== value);
+  return stale ? { ...current, ...overrides } : current;
 }
 
 /**

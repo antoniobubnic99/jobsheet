@@ -34,7 +34,12 @@ import {
 import { screenNumber } from '@/lib/screens';
 import { useSearchRun } from '@/lib/useSearchRun';
 import { formatWhen } from '@/lib/format';
-import { deriveCountyFeeds, deriveSourceParams, sourceIsReady } from '@/lib/sourceDefaults';
+import {
+  deriveCountyFeeds,
+  deriveSourceParams,
+  sourceIsReady,
+  syncDerivedParams,
+} from '@/lib/sourceDefaults';
 import {
   ChipInput,
   Dialog,
@@ -142,6 +147,31 @@ export default function SearchScreen() {
     () => deriveCountyFeeds(profile.regions, counties.data?.counties ?? []),
     [counties.data, profile.regions],
   );
+
+  // Ticking a source fills its profile-derived fields once, at that moment.
+  // Without this, editing keywords or freshness afterward left an
+  // already-ticked source quietly out of date -- exactly what would
+  // otherwise force retyping the same words into Narodne novine's own form
+  // by hand. Everything else about that source (an ATS slug, anything typed
+  // in by hand) is left alone -- see `syncDerivedParams`.
+  useEffect(() => {
+    const manifests = sources.data?.sources;
+    if (!manifests) return;
+    setChosen((current) => {
+      let changed = false;
+      const next: typeof current = { ...current };
+      for (const id of Object.keys(current)) {
+        const manifest = manifests.find((one) => one.id === id);
+        if (!manifest) continue;
+        const synced = syncDerivedParams(manifest, profile, countyFeeds, current[id] ?? {});
+        if (synced !== current[id]) {
+          next[id] = synced;
+          changed = true;
+        }
+      }
+      return changed ? next : current;
+    });
+  }, [profile, countyFeeds, sources.data]);
 
   const toggle = (id: string, defaults: Record<string, unknown>) =>
     setChosen((current) => {
