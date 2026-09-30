@@ -162,6 +162,10 @@ async def test_source_answers_and_is_understood(target: Target, live_http: HttpC
     assert source_cls is not None, f"{target.source_id} is not registered"
 
     found = await source_cls().fetch(target.params, context(live_http))
+    if not found and target.expect_results:
+        # One retry: a slow night at the service makes the fetch swallow its
+        # page opens and come back empty. A broken parser is empty twice.
+        found = await source_cls().fetch(target.params, context(live_http))
 
     assert isinstance(found, list)
     if target.expect_results:
