@@ -54,3 +54,6 @@ Thumbs.db
 # The parts of them that belong to the project live in docs/ARCHITECTURE.md,
 # docs/SOURCES.md and CONTRIBUTING.md instead.
 /docs/internal/
+
+# Strix findings contain working exploits
+/strix_runs/
